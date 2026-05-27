@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - TaxiFlow{% endblock %}
+
+{% block content %}
+<div class="page-header mb-4">
+    <h1>Dashboard</h1>
+    <p class="text-muted">Bienvenido, {{ session['user'].get('username', 'Usuario') }}</p>
+</div>
+
+<!-- KPIs -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card kpi-card">
+            <div class="card-body">
+                <h6 class="card-title text-muted">Total de Viajes</h6>
+                <h2 class="card-value" id="total-trips">0</h2>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card kpi-card">
+            <div class="card-body">
+                <h6 class="card-title text-muted">Ingresos Totales</h6>
+                <h2 class="card-value" id="total-revenue">$0.00</h2>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card kpi-card">
+            <div class="card-body">
+                <h6 class="card-title text-muted">Promedio Tarifa</h6>
+                <h2 class="card-value" id="avg-fare">$0.00</h2>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <div class="card kpi-card">
+            <div class="card-body">
+                <h6 class="card-title text-muted">Distancia Promedio</h6>
+                <h2 class="card-value" id="avg-distance">0 km</h2>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Acciones rápidas -->
+<div class="row mb-4">
+    <div class="col-12">
+        <h5 class="mb-3">Acciones Rápidas</h5>
+        <div class="btn-group" role="group">
+            <a href="/trips/create" class="btn btn-primary">
+                <i class="bi bi-plus-circle"></i> Registrar Viaje
+            </a>
+            <a href="/trips/list" class="btn btn-outline-primary">
+                <i class="bi bi-list"></i> Ver Viajes
+            </a>
+            <a href="/trips/filter" class="btn btn-outline-primary">
+                <i class="bi bi-funnel"></i> Filtrar
+            </a>
+            <a href="/reports/statistics" class="btn btn-outline-primary">
+                <i class="bi bi-graph-up"></i> Estadísticas
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Viajes recientes -->
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">Viajes Recientes</h5>
+            </div>
+            <div class="card-body">
+                <div id="loading-table" class="text-center">
+                    <div class="spinner-border" role="status">
+                        <span class="visually-hidden">Cargando...</span>
+                    </div>
+                </div>
+                <table class="table table-hover" id="recent-trips-table" style="display:none;">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Fecha</th>
+                            <th>Origen</th>
+                            <th>Destino</th>
+                            <th>Tarifa</th>
+                            <th>Tipo Pago</th>
+                            <th>Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody id="recent-trips-body">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+    await loadStatistics();
+    await loadRecentTrips();
+});
+
+async function loadStatistics() {
+    try {
+        const response = await fetchWithAuth('/api/v1/statistics/trips');
+        const data = await response.json();
+
+        if (data.success) {
+            const kpi = data.kpi;
+            document.getElementById('total-trips').textContent = kpi.total_trips;
+            document.getElementById('total-revenue').textContent =
+                formatCurrency(kpi.total_revenue);
+            document.getElementById('avg-fare').textContent =
+                formatCurrency(kpi.avg_fare_amount);
+            document.getElementById('avg-distance').textContent =
+                formatNumber(kpi.avg_trip_distance) + ' km';
+        }
+    } catch (error) {
+        console.error('Error loading statistics:', error);
+    }
+}
+
+async function loadRecentTrips() {
+    try {
+        const response = await fetchWithAuth('/api/v1/trips?page=1&page_size=10');
+        const data = await response.json();
+
+        const tbody = document.getElementById('recent-trips-body');
+        const table = document.getElementById('recent-trips-table');
+        const loading = document.getElementById('loading-table');
+
+        tbody.innerHTML = '';
+
+        if (data.success && data.data && data.data.length > 0) {
+            data.data.forEach(trip => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${trip.trip_id}</td>
+                    <td>${formatDate(trip.pickup_datetime)}</td>
+                    <td>${trip.pickup_zone_name}</td>
+                    <td>${trip.dropoff_zone_name}</td>
+                    <td>${formatCurrency(trip.fare_amount)}</td>
+                    <td>${trip.payment_type_name}</td>
+                    <td><a href="#" class="btn btn-sm btn-outline-primary">Ver</a></td>
+                `;
+                tbody.appendChild(row);
+            });
+            table.style.display = 'table';
+            loading.style.display = 'none';
+        } else {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">No hay viajes</td></tr>';
+            table.style.display = 'table';
+            loading.style.display = 'none';
+        }
+    } catch (error) {
+        console.error('Error loading recent trips:', error);
+    }
+}
+</script>
+{% endblock %}
+
